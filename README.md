@@ -7,8 +7,6 @@
 ![Mode](https://img.shields.io/badge/Default-Dry--Run%20Safe-yellow)
 ![License](https://img.shields.io/badge/License-MIT-purple)
 
-![trade-mind Preview](assets/trade_mind_reddit.png)
-
 ---
 
 ## Why `trade-mind`?
