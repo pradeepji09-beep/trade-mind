@@ -203,3 +203,29 @@ def test_fyers_adapter_normalization():
     assert adapter.close_position(positions[0], 65, "SELL", 95.0) == "F_EXIT_1"
     assert fake.exited == ["NSE:NIFTY26D1525800PE-INTRADAY"]
     assert adapter.get_available_cash() == 75000.0
+
+
+def test_fyers_prefers_official_sdk_over_rest_fallback(monkeypatch):
+    import sys
+    import types
+
+    created = []
+
+    class _MockFyersModel:
+        def __init__(self, client_id, token, is_async=False, log_path=""):
+            created.append((client_id, token))
+
+        def funds(self):
+            return {"fund_limit": [{"id": 10, "equityAmount": 99000.0}]}
+
+    mod_fyers = types.ModuleType("fyers_apiv3")
+    mod_model = types.ModuleType("fyers_apiv3.fyersModel")
+    mod_model.FyersModel = _MockFyersModel
+    mod_fyers.fyersModel = mod_model
+    monkeypatch.setitem(sys.modules, "fyers_apiv3", mod_fyers)
+    monkeypatch.setitem(sys.modules, "fyers_apiv3.fyersModel", mod_model)
+
+    adapter = FyersBrokerAdapter("APP123-100", "TOK_XYZ")
+    assert adapter.using_official_sdk is True
+    assert created == [("APP123-100", "TOK_XYZ")]
+    assert adapter.get_available_cash() == 99000.0

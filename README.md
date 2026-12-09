@@ -72,10 +72,10 @@ git clone https://github.com/pradeepji09-beep/trade-mind.git
 cd trade-mind
 pip install -e .
 
-# Install the SDK(s) for your broker:
+# Install the official SDK(s) for your broker (always prioritized first):
 pip install kiteconnect        # Zerodha Kite
 pip install growwapi           # Groww
-pip install fyers-apiv3        # Fyers (or use built-in pure-REST fallback)
+pip install fyers-apiv3        # Fyers (official SDK primary; direct REST fallback if unavailable)
 ```
 
 ### 2. Initialize Configuration

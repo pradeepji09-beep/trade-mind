@@ -1,14 +1,17 @@
-"""Fyers API v3 adapter supporting official fyers_apiv3 SDK OR pure requests REST fallback."""
+"""Fyers API v3 adapter: uses official fyers_apiv3 SDK first, with pure-REST fallback."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+import logging
+import threading
+from typing import Any, Callable
 import requests
 
 from trade_mind.brokers.base import BrokerAdapter
 from trade_mind.models import NormalizedOrder, NormalizedPosition
 
+logger = logging.getLogger("trade_mind.brokers.fyers")
 _FYERS_API_BASE = "https://api-t1.fyers.in/api/v3"
 
 # Fyers numeric order statuses: 1=Cancelled, 2=Traded, 4=Transit, 5=Rejected, 6=Pending
@@ -80,8 +83,12 @@ class FyersBrokerAdapter(BrokerAdapter):
     ) -> None:
         self.client_id = client_id
         self.access_token = access_token
+        self.using_official_sdk = False
+        self._ws: Any = None
+        self._subscribed_symbols: set[str] = set()
         if client is not None:
             self.fyers = client
+            self.using_official_sdk = True
         else:
             try:
                 from fyers_apiv3 import fyersModel
@@ -92,7 +99,9 @@ class FyersBrokerAdapter(BrokerAdapter):
                     is_async=False,
                     log_path="",
                 )
+                self.using_official_sdk = True
             except ImportError:
+                logger.info("fyers_apiv3 SDK not installed; falling back to direct Fyers v3 REST client.")
                 self.fyers = _FyersRestClient(client_id=client_id, access_token=access_token)
 
     def get_positions(self) -> list[NormalizedPosition]:
@@ -199,3 +208,50 @@ class FyersBrokerAdapter(BrokerAdapter):
             if item.get("id") == 10 or "available balance" in title:
                 return float(item.get("equityAmount", 0.0) or 0.0)
         return 0.0
+
+    def subscribe_ticks(
+        self,
+        symbols: list[str],
+        on_tick: Callable[[str, float], None],
+    ) -> None:
+        """Uses official fyers_apiv3 FyersDataSocket for sub-second manual SL monitoring."""
+        clean_syms = [s for s in symbols if s]
+        if not clean_syms:
+            return
+        self._subscribed_symbols.update(clean_syms)
+        try:
+            from fyers_apiv3.FyersWebsocket import data_ws
+        except ImportError:
+            logger.debug("fyers_apiv3 FyersDataSocket unavailable; relying on poll reconciliation.")
+            return
+
+        if self._ws is None:
+            def _on_msg(msg: Any) -> None:
+                if not isinstance(msg, dict):
+                    return
+                sym = str(msg.get("symbol", ""))
+                ltp = float(msg.get("ltp", 0.0) or 0.0)
+                if sym and ltp > 0:
+                    on_tick(sym, ltp)
+
+            def _on_open() -> None:
+                syms = list(self._subscribed_symbols)
+                if syms and self._ws:
+                    self._ws.subscribe(symbols=syms, data_type="SymbolUpdate")
+                    self._ws.keep_running()
+
+            self._ws = data_ws.FyersDataSocket(
+                access_token=f"{self.client_id}:{self.access_token}",
+                log_path="",
+                litemode=True,
+                write_to_file=False,
+                reconnect=True,
+                on_connect=_on_open,
+                on_message=_on_msg,
+            )
+            threading.Thread(target=self._ws.connect, daemon=True).start()
+        else:
+            try:
+                self._ws.subscribe(symbols=clean_syms, data_type="SymbolUpdate")
+            except Exception as exc:
+                logger.debug("FyersDataSocket subscribe warning: %s", exc)
