@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trade-mind"
+version = "0.1.0"
+description = "Multi-broker trading discipline, risk management, and psychology guard for Kite, Groww, and Fyers"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "pyyaml>=6.0",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+kite = ["kiteconnect>=5.0"]
+groww = ["growwapi>=1.5"]
+fyers = ["fyers-apiv3>=3.1"]
+dev = ["pytest>=8.0"]
+all = ["kiteconnect>=5.0", "growwapi>=1.5", "fyers-apiv3>=3.1"]
+
+[project.scripts]
+trade-mind = "trade_mind.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["trade_mind*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,15 @@
+.env
+config.yaml
+state/
+logs/
+data/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+discipline_state_*.json
+discipline_events_*.jsonl
