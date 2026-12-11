@@ -10,7 +10,7 @@ from trade_mind.models import NormalizedOrder, NormalizedPosition
 
 
 class BrokerAdapter(ABC):
-    """Abstract interface normalized across Kite, Groww, Fyers, and Mock brokers."""
+    """Abstract interface normalized across Kite, Groww, Fyers, Alpaca, CCXT, and Mock brokers."""
 
     @abstractmethod
     def get_positions(self) -> list[NormalizedPosition]:
@@ -28,7 +28,7 @@ class BrokerAdapter(ABC):
     def close_position(
         self,
         pos: NormalizedPosition,
-        qty: int,
+        qty: int | float,
         side: str,
         price: float,
     ) -> str:
@@ -36,7 +36,7 @@ class BrokerAdapter(ABC):
 
     @abstractmethod
     def get_available_cash(self) -> float:
-        """Returns available margin/cash in INR."""
+        """Returns available margin/cash in the account's quote currency."""
 
     def subscribe_ticks(
         self,
@@ -67,7 +67,7 @@ class DryRunBrokerWrapper(BrokerAdapter):
     def close_position(
         self,
         pos: NormalizedPosition,
-        qty: int,
+        qty: int | float,
         side: str,
         price: float,
     ) -> str:
@@ -116,7 +116,7 @@ class MockBroker(BrokerAdapter):
     def close_position(
         self,
         pos: NormalizedPosition,
-        qty: int,
+        qty: int | float,
         side: str,
         price: float,
     ) -> str:

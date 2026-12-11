@@ -50,7 +50,7 @@ def _load_dotenv_if_present(config_path: str | None = None) -> None:
 class BrokerConfig:
     """Broker provider selection, execution safety flags, and credentials."""
 
-    provider: str = "mock"  # kite | groww | fyers | mock
+    provider: str = "mock"  # kite | groww | fyers | alpaca | ccxt | mock
     dry_run: bool = True
     poll_interval_sec: float = 2.0
     enable_tick_sl: bool = True
@@ -58,12 +58,15 @@ class BrokerConfig:
     kite: dict[str, Any] = field(default_factory=dict)
     groww: dict[str, Any] = field(default_factory=dict)
     fyers: dict[str, Any] = field(default_factory=dict)
+    alpaca: dict[str, Any] = field(default_factory=dict)
+    ccxt: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
 class RiskConfig:
     """Hard portfolio and per-trade capital/loss rules."""
 
+    currency_symbol: str = "₹"
     max_capital_per_trade_rs: float = 20000.0
     max_loss_per_trade_rs: float = 2000.0
     max_loss_per_day_rs: float = 5000.0
@@ -159,6 +162,19 @@ def load_config(path: str | None = None) -> TradeMindConfig:
     expanded = _expand_env_vars(raw)
     psych_raw = dict(expanded.get("psychology") or {})
     profit_lock_raw = psych_raw.pop("profit_lock", None)
+    if isinstance(profit_lock_raw, dict):
+        if "trigger" in profit_lock_raw and "trigger_rs" not in profit_lock_raw:
+            profit_lock_raw["trigger_rs"] = profit_lock_raw["trigger"]
+
+    risk_raw = dict(expanded.get("risk") or {})
+    for alias, canon in (
+        ("max_capital_per_trade", "max_capital_per_trade_rs"),
+        ("max_loss_per_trade", "max_loss_per_trade_rs"),
+        ("max_loss_per_day", "max_loss_per_day_rs"),
+        ("min_remaining_budget", "min_remaining_budget_rs"),
+    ):
+        if alias in risk_raw and canon not in risk_raw:
+            risk_raw[canon] = risk_raw[alias]
 
     psych_cfg = _merge_dataclass(PsychologyConfig, psych_raw)
     if isinstance(profit_lock_raw, dict):
@@ -166,7 +182,7 @@ def load_config(path: str | None = None) -> TradeMindConfig:
 
     cfg = TradeMindConfig(
         broker=_merge_dataclass(BrokerConfig, expanded.get("broker")),
-        risk=_merge_dataclass(RiskConfig, expanded.get("risk")),
+        risk=_merge_dataclass(RiskConfig, risk_raw),
         psychology=psych_cfg,
         schedule=_merge_dataclass(ScheduleConfig, expanded.get("schedule")),
         telegram=_merge_dataclass(TelegramConfig, expanded.get("telegram")),

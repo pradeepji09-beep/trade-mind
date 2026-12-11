@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "trade-mind"
 version = "0.1.0"
-description = "Multi-broker trading discipline, risk management, and psychology guard for Kite, Groww, and Fyers"
+description = "Multi-broker trading discipline, risk management, and psychology guard for Global & Indian markets"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -18,8 +18,10 @@ dependencies = [
 kite = ["kiteconnect>=5.0"]
 groww = ["growwapi>=1.5"]
 fyers = ["fyers-apiv3>=3.1"]
+alpaca = ["alpaca-py>=0.30"]
+ccxt = ["ccxt>=4.4"]
 dev = ["pytest>=8.0"]
-all = ["kiteconnect>=5.0", "growwapi>=1.5", "fyers-apiv3>=3.1"]
+all = ["kiteconnect>=5.0", "growwapi>=1.5", "fyers-apiv3>=3.1", "alpaca-py>=0.30", "ccxt>=4.4"]
 
 [project.scripts]
 trade-mind = "trade_mind.cli:main"

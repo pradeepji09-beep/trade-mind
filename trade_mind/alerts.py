@@ -17,9 +17,15 @@ logger = logging.getLogger("trade_mind.alerts")
 class AlertDispatcher:
     """Sends real-time risk/discipline alerts to logs and optionally Telegram."""
 
-    def __init__(self, cfg: TelegramConfig, dry_run: bool = False) -> None:
+    def __init__(
+        self,
+        cfg: TelegramConfig,
+        dry_run: bool = False,
+        currency_symbol: str = "₹",
+    ) -> None:
         self.cfg = cfg
         self.dry_run = dry_run
+        self.currency_symbol = currency_symbol or "₹"
         self._last_update_id = 0
         self._stop_event = threading.Event()
         self._poll_thread: threading.Thread | None = None
@@ -66,7 +72,7 @@ class AlertDispatcher:
         }
         sign = "+" if realized_pnl >= 0 else ""
         self._post_telegram(
-            f"Tag your exit on {symbol} (Est PnL: {sign}₹{realized_pnl:,.0f}):",
+            f"Tag your exit on {symbol} (Est PnL: {sign}{self.currency_symbol}{realized_pnl:,.0f}):",
             reply_markup=markup,
         )
 

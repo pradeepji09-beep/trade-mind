@@ -1,6 +1,8 @@
 pyyaml>=6.0
 requests>=2.31
-# Optional broker SDKs (install what you use; Fyers also includes pure-REST fallback):
+# Optional broker SDKs (install what you use):
 # kiteconnect>=5.0
 # growwapi>=1.5
 # fyers-apiv3>=3.1
+# alpaca-py>=0.30
+# ccxt>=4.4

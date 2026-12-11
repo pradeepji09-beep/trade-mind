@@ -1,0 +1,16 @@
+services:
+  trade-mind:
+    build:
+      context: .
+      args:
+        # Examples: "alpaca", "ccxt", "kite", "groww", "fyers", or "all"
+        BROKER_EXTRA: "all"
+    container_name: trade-mind-guard
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./config.yaml:/app/config/config.yaml:ro
+      - ./state:/app/state
+      - ./logs:/app/logs
+    command: ["trade-mind", "run", "--config", "/app/config/config.yaml"]

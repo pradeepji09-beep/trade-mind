@@ -7,6 +7,12 @@ from datetime import datetime
 from typing import Any
 
 
+def _num_qty(val: Any) -> int | float:
+    """Preserves integers for contracts/shares while supporting fractional crypto/stocks."""
+    f = float(val or 0)
+    return int(f) if f.is_integer() else f
+
+
 @dataclass
 class NormalizedPosition:
     """Broker-agnostic net intraday/carryover position."""
@@ -14,14 +20,14 @@ class NormalizedPosition:
     symbol: str
     exchange: str
     product: str
-    quantity: int  # signed: >0 long, <0 short, 0 flat
+    quantity: int | float  # signed: >0 long, <0 short, 0 flat
     pnl: float
     realized: float
     unrealized: float
     last_price: float = 0.0
-    overnight_quantity: int = 0
-    day_buy_quantity: int = 0
-    day_sell_quantity: int = 0
+    overnight_quantity: int | float = 0
+    day_buy_quantity: int | float = 0
+    day_sell_quantity: int | float = 0
     instrument_token: int | str = 0
     segment: str = "FNO"
     broker_position_id: str = ""
@@ -36,8 +42,8 @@ class NormalizedOrder:
     exchange: str
     status: str  # OPEN, TRIGGER PENDING, COMPLETE, CANCELLED, REJECTED, etc.
     transaction_type: str  # BUY / SELL
-    quantity: int
-    filled_quantity: int
+    quantity: int | float
+    filled_quantity: int | float
     average_price: float
     variety: str = "regular"
     parent_order_id: str | None = None
@@ -53,7 +59,7 @@ class SupervisedManualTrade:
     symbol: str
     exchange: str
     product: str
-    quantity: int  # signed: >0 long, <0 short
+    quantity: int | float  # signed: >0 long, <0 short
     baseline_realized: float
     snapshot_pnl: float
     snapshot_ltp: float
@@ -76,7 +82,7 @@ class SupervisedManualTrade:
             symbol=str(raw.get("symbol", "")),
             exchange=str(raw.get("exchange", "NFO")),
             product=str(raw.get("product", "NRML")),
-            quantity=int(raw.get("quantity", 0)),
+            quantity=_num_qty(raw.get("quantity", 0)),
             baseline_realized=float(raw.get("baseline_realized", 0.0)),
             snapshot_pnl=float(raw.get("snapshot_pnl", 0.0)),
             snapshot_ltp=float(raw.get("snapshot_ltp", 0.0)),

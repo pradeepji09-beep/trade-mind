@@ -64,7 +64,11 @@ class DisciplineCoordinator:
     ) -> None:
         self.cfg = cfg
         self.broker = broker
-        self.alerts = alerts or AlertDispatcher(cfg.telegram, dry_run=cfg.broker.dry_run)
+        self.alerts = alerts or AlertDispatcher(
+            cfg.telegram,
+            dry_run=cfg.broker.dry_run,
+            currency_symbol=cfg.risk.currency_symbol,
+        )
         self.journal = journal or BehaviorJournal(cfg.storage.logs_dir)
         self._lock = threading.Lock()
         self._closing_until: dict[str, datetime] = {}
@@ -75,6 +79,10 @@ class DisciplineCoordinator:
         cur_now = now or datetime.now()
         self.state = DisciplineState(date=cur_now.strftime("%Y-%m-%d"))
         self._load_state_locked(self.state.date)
+
+    @property
+    def _cur(self) -> str:
+        return self.cfg.risk.currency_symbol or "₹"
 
     def _state_file_path(self, date_str: str) -> str:
         return os.path.join(self.cfg.storage.state_dir or ".", f"discipline_state_{date_str}.json")
@@ -272,7 +280,7 @@ class DisciplineCoordinator:
         self,
         strategy: str,
         symbol: str,
-        qty: int,
+        qty: int | float,
         price: float,
         now: datetime | None = None,
     ) -> tuple[bool, float, str]:
@@ -304,7 +312,7 @@ class DisciplineCoordinator:
 
             if self.state.kill_switch_triggered or self.state.last_known_day_pnl <= -risk.max_loss_per_day_rs:
                 self.state.kill_switch_triggered = True
-                return _reject(f"DAILY_KILL_SWITCH_ACTIVE (Day PnL ₹{self.state.last_known_day_pnl:,.2f})")
+                return _reject(f"DAILY_KILL_SWITCH_ACTIVE (Day PnL {self._cur}{self.state.last_known_day_pnl:,.2f})")
 
             cool_until = _parse_iso(self.state.cool_off_until)
             if cool_until and cur_now < cool_until:
@@ -330,7 +338,7 @@ class DisciplineCoordinator:
                 and cost > (self.state.last_trade_capital_rs * psych.max_size_multiplier_after_loss)
             ):
                 return _reject(
-                    f"ANTI_MARTINGALE_BLOCK (Post-loss size ₹{cost:,.0f} > {psych.max_size_multiplier_after_loss:.2f}x prior ₹{self.state.last_trade_capital_rs:,.0f})"
+                    f"ANTI_MARTINGALE_BLOCK (Post-loss size {self._cur}{cost:,.0f} > {psych.max_size_multiplier_after_loss:.2f}x prior {self._cur}{self.state.last_trade_capital_rs:,.0f})"
                 )
 
             if self.state.active_algo_slot:
@@ -340,14 +348,14 @@ class DisciplineCoordinator:
                 return _reject(f"MANUAL_POSITION_OPEN ({len(self.state.supervised_manual)} open)")
 
             if risk.max_capital_per_trade_rs > 0 and cost > risk.max_capital_per_trade_rs:
-                return _reject(f"EXCEEDS_MAX_CAPITAL (Cost ₹{cost:,.2f} > ₹{risk.max_capital_per_trade_rs:,.0f})")
+                return _reject(f"EXCEEDS_MAX_CAPITAL (Cost {self._cur}{cost:,.2f} > {self._cur}{risk.max_capital_per_trade_rs:,.0f})")
 
             if available_cash >= 0 and cost > available_cash:
-                return _reject(f"INSUFFICIENT_BROKER_CASH (Need ₹{cost:,.2f}, Avail ₹{available_cash:,.2f})")
+                return _reject(f"INSUFFICIENT_BROKER_CASH (Need {self._cur}{cost:,.2f}, Avail {self._cur}{available_cash:,.2f})")
 
             rem_budget = risk.max_loss_per_day_rs + self.state.last_known_day_pnl
             if rem_budget < risk.min_remaining_budget_rs:
-                return _reject(f"DAILY_LOSS_BUDGET_EXHAUSTED (Remaining ₹{rem_budget:,.2f} < ₹{risk.min_remaining_budget_rs:,.0f})")
+                return _reject(f"DAILY_LOSS_BUDGET_EXHAUSTED (Remaining {self._cur}{rem_budget:,.2f} < {self._cur}{risk.min_remaining_budget_rs:,.0f})")
 
             eff_sl = min(risk.max_loss_per_trade_rs, rem_budget)
             self.state.active_algo_slot = strategy
@@ -445,9 +453,9 @@ class DisciplineCoordinator:
 
         self.journal.log_event("MANUAL_SL_EXIT", cur_now, symbol=close_req.symbol, reason="MANUAL_TICK_SL", pnl=est_pnl, extra={"order_id": ord_id})
         self.alerts.send(
-            f"MANUAL MAX LOSS HIT (-₹{close_req.effective_max_loss_rs:,.0f})\n"
+            f"MANUAL MAX LOSS HIT (-{self._cur}{close_req.effective_max_loss_rs:,.0f})\n"
             f"Symbol: {close_req.symbol} | {side} {qty} @ ~{ltp:.2f}\n"
-            f"Est PnL: ₹{est_pnl:,.2f} | Order: {ord_id}\nCool-off until {cool_until[11:19]}"
+            f"Est PnL: {self._cur}{est_pnl:,.2f} | Order: {ord_id}\nCool-off until {cool_until[11:19]}"
         )
         self.alerts.prompt_journal_tag(close_req.symbol, est_pnl)
 
@@ -481,7 +489,7 @@ class DisciplineCoordinator:
             positions, ignore_untouched_overnight=self.cfg.risk.ignore_untouched_overnight
         )
 
-        close_actions: list[tuple[NormalizedPosition, int, str, str, float]] = []
+        close_actions: list[tuple[NormalizedPosition, int | float, str, str, float]] = []
         cancel_actions: list[tuple[NormalizedOrder, str]] = []
         alerts_to_send: list[str] = []
         journal_events: list[tuple[str, str, str, float | None]] = []
@@ -499,12 +507,12 @@ class DisciplineCoordinator:
             if day_pnl <= -risk.max_loss_per_day_rs:
                 if not self.state.kill_switch_triggered:
                     self.state.kill_switch_triggered = True
-                    self.state.kill_switch_reason = f"DAILY_KILL_SWITCH (-₹{risk.max_loss_per_day_rs:,.0f})"
+                    self.state.kill_switch_reason = f"DAILY_KILL_SWITCH (-{self._cur}{risk.max_loss_per_day_rs:,.0f})"
                     self.state.kill_switch_time = cur_now.isoformat()
             elif self._update_profit_lock_locked(day_pnl):
                 if not self.state.kill_switch_triggered:
                     self.state.kill_switch_triggered = True
-                    self.state.kill_switch_reason = f"PROFIT_LOCK_FLOOR (₹{self.state.profit_lock_floor:,.0f})"
+                    self.state.kill_switch_reason = f"PROFIT_LOCK_FLOOR ({self._cur}{self.state.profit_lock_floor:,.0f})"
                     self.state.kill_switch_time = cur_now.isoformat()
                     journal_events.append(("PROFIT_LOCK_EXIT", "", self.state.kill_switch_reason, day_pnl))
 
@@ -521,7 +529,7 @@ class DisciplineCoordinator:
                 journal_events.append(("KILL_SWITCH", "", self.state.kill_switch_reason, day_pnl))
                 alerts_to_send.append(
                     f"KILL SWITCH ACTIVATED [{self.state.kill_switch_reason}]\n"
-                    f"Day PnL: ₹{day_pnl:,.2f} (Peak: ₹{self.state.peak_day_pnl:,.2f}). Flattening & locking {self.state.date}."
+                    f"Day PnL: {self._cur}{day_pnl:,.2f} (Peak: {self._cur}{self.state.peak_day_pnl:,.2f}). Flattening & locking {self.state.date}."
                 )
 
             cool_until = _parse_iso(self.state.cool_off_until)
@@ -555,7 +563,7 @@ class DisciplineCoordinator:
             for p in positions:
                 if risk.ignore_untouched_overnight and is_untouched_overnight(p):
                     continue
-                if p.quantity == 0:
+                if abs(float(p.quantity)) <= 1e-9:
                     self.state.last_flat_symbol_pnl[p.symbol] = p.pnl
                     continue
 
@@ -640,7 +648,7 @@ class DisciplineCoordinator:
                         close_actions.append((p, qty, side, "ANTI_MARTINGALE_BOUNCE", open_pnl))
                         journal_events.append(("VIOLATION_BOUNCED", sym, "ANTI_MARTINGALE_BOUNCE", open_pnl))
                         alerts_to_send.append(
-                            f"ANTI-MARTINGALE BLOCKED {sym}: Post-loss notional ₹{entry_cost:,.0f} > {psych.max_size_multiplier_after_loss:.2f}x prior ₹{self.state.last_trade_capital_rs:,.0f}"
+                            f"ANTI-MARTINGALE BLOCKED {sym}: Post-loss notional {self._cur}{entry_cost:,.0f} > {psych.max_size_multiplier_after_loss:.2f}x prior {self._cur}{self.state.last_trade_capital_rs:,.0f}"
                         )
                         continue
 
@@ -652,7 +660,7 @@ class DisciplineCoordinator:
                         self.state.blocked_attempts_count += 1
                         close_actions.append((p, qty, side, "DAILY_BUDGET_LOW_BOUNCE", open_pnl))
                         journal_events.append(("VIOLATION_BOUNCED", sym, "DAILY_BUDGET_LOW_BOUNCE", open_pnl))
-                        alerts_to_send.append(f"BLOCKED {sym}: Remaining budget ₹{rem_budget:,.0f} < ₹{risk.min_remaining_budget_rs:,.0f}")
+                        alerts_to_send.append(f"BLOCKED {sym}: Remaining budget {self._cur}{rem_budget:,.0f} < {self._cur}{risk.min_remaining_budget_rs:,.0f}")
                         continue
 
                     eff_sl = min(risk.max_loss_per_trade_rs, max(rem_budget, 0.0))
@@ -674,7 +682,7 @@ class DisciplineCoordinator:
                     self.state.last_trade_capital_rs = entry_cost
                     sub_symbols.append(sym)
                     alerts_to_send.append(
-                        f"MANUAL TRADE SUPERVISED: {sym} (Qty {p.quantity}) | SL Cap: -₹{eff_sl:,.0f}"
+                        f"MANUAL TRADE SUPERVISED: {sym} (Qty {p.quantity}) | SL Cap: -{self._cur}{eff_sl:,.0f}"
                     )
                 else:
                     manual.quantity = p.quantity
@@ -692,8 +700,8 @@ class DisciplineCoordinator:
                     journal_events.append(("MANUAL_SL_EXIT", sym, "MANUAL_MAX_LOSS", live_pnl))
                     tag_prompts.append((sym, live_pnl))
                     alerts_to_send.append(
-                        f"MANUAL MAX LOSS HIT (-₹{manual.effective_max_loss_rs:,.0f}) on {sym} | "
-                        f"PnL: ₹{live_pnl:,.2f} | Cool-off {int(cool_d.total_seconds() // 60)}m"
+                        f"MANUAL MAX LOSS HIT (-{self._cur}{manual.effective_max_loss_rs:,.0f}) on {sym} | "
+                        f"PnL: {self._cur}{live_pnl:,.2f} | Cool-off {int(cool_d.total_seconds() // 60)}m"
                     )
 
             # Detect clean manual exits -> start cool-off
@@ -705,8 +713,8 @@ class DisciplineCoordinator:
                     journal_events.append(("TRADE_CLOSED", sym, "MANUAL_EXIT", final_pnl))
                     tag_prompts.append((sym, final_pnl))
                     alerts_to_send.append(
-                        f"MANUAL TRADE CLOSED: {sym} (Est PnL: ₹{final_pnl:,.2f}) | "
-                        f"Cool-off {int(cool_d.total_seconds() // 60)}m | Day PnL: ₹{self.state.last_known_day_pnl:,.2f}"
+                        f"MANUAL TRADE CLOSED: {sym} (Est PnL: {self._cur}{final_pnl:,.2f}) | "
+                        f"Cool-off {int(cool_d.total_seconds() // 60)}m | Day PnL: {self._cur}{self.state.last_known_day_pnl:,.2f}"
                     )
 
             self._save_state_locked()
@@ -731,7 +739,7 @@ class DisciplineCoordinator:
         for pos, qty, side, reason, _pnl in close_actions:
             try:
                 ord_id = self.broker.close_position(pos, qty, side, pos.last_price)
-                logger.info("Auto-closed %s %s %d [%s] -> %s", pos.symbol, side, qty, reason, ord_id)
+                logger.info("Auto-closed %s %s %g [%s] -> %s", pos.symbol, side, qty, reason, ord_id)
             except Exception as exc:
                 self.alerts.send(f"URGENT: Failed closing {pos.symbol} ({reason}): {exc} — CHECK BROKER NOW!")
 

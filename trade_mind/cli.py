@@ -18,7 +18,7 @@ from trade_mind.journal import BehaviorJournal
 
 DEFAULT_CONFIG_TEMPLATE = """# trade-mind configuration (save as config.yaml; keep secrets in .env or gitignored config.yaml)
 broker:
-  provider: kite          # kite | groww | fyers | mock
+  provider: kite          # kite | groww | fyers | alpaca | ccxt | mock
   dry_run: true           # SAFE DEFAULT: logs cancel/close actions without placing live orders
   poll_interval_sec: 2.0
   enable_tick_sl: true
@@ -32,8 +32,20 @@ broker:
   fyers:
     client_id: ${FYERS_CLIENT_ID}
     access_token: ${FYERS_ACCESS_TOKEN}
+  alpaca:
+    api_key: ${ALPACA_API_KEY}
+    secret_key: ${ALPACA_SECRET_KEY}
+    paper: true
+  ccxt:
+    exchange_id: bybit    # binance | bybit | okx | coinbase | ...
+    api_key: ${CCXT_API_KEY}
+    secret: ${CCXT_SECRET}
+    sandbox: true
+    default_type: swap    # swap | future | spot
+    quote_currency: USDT
 
 risk:
+  currency_symbol: "₹"    # Set "$" for USD/USDT or "₹" for INR
   max_capital_per_trade_rs: 20000
   max_loss_per_trade_rs: 2000
   max_loss_per_day_rs: 5000
@@ -84,6 +96,12 @@ GROWW_AUTH_TOKEN=your_groww_auth_token
 FYERS_CLIENT_ID=your_fyers_client_id
 FYERS_ACCESS_TOKEN=your_fyers_access_token
 
+ALPACA_API_KEY=your_alpaca_api_key
+ALPACA_SECRET_KEY=your_alpaca_secret_key
+
+CCXT_API_KEY=your_ccxt_api_key
+CCXT_SECRET=your_ccxt_secret
+
 TELEGRAM_BOT_TOKEN=your_telegram_bot_token
 TELEGRAM_CHAT_ID=your_telegram_chat_id
 """
@@ -100,11 +118,12 @@ def _format_status(coord: DisciplineCoordinator) -> str:
                 cool_rem = f"{rem_s // 60}m {rem_s % 60}s (until {st.cool_off_until[11:19]})"
         except ValueError:
             pass
+    cur = coord.cfg.risk.currency_symbol or "₹"
     rem_budget = coord.cfg.risk.max_loss_per_day_rs + st.last_known_day_pnl
     lines = [
         f"trade-mind Status [{st.date}] ({coord.cfg.broker.provider.upper()} | dry_run={coord.cfg.broker.dry_run})",
-        f"  Day PnL       : ₹{st.last_known_day_pnl:,.2f} (Peak: ₹{st.peak_day_pnl:,.2f})",
-        f"  Risk Budget   : ₹{rem_budget:,.2f} / ₹{coord.cfg.risk.max_loss_per_day_rs:,.0f}",
+        f"  Day PnL       : {cur}{st.last_known_day_pnl:,.2f} (Peak: {cur}{st.peak_day_pnl:,.2f})",
+        f"  Risk Budget   : {cur}{rem_budget:,.2f} / {cur}{coord.cfg.risk.max_loss_per_day_rs:,.0f}",
         f"  Kill Switch   : {st.kill_switch_triggered} ({st.kill_switch_reason or 'armed'})",
         f"  Cool-Off      : {cool_rem}",
         f"  Closed Trades : {st.total_closed_trades}/{coord.cfg.psychology.max_trades_per_day} (Consec losses: {st.consecutive_losses})",
@@ -112,7 +131,7 @@ def _format_status(coord: DisciplineCoordinator) -> str:
         f"  Blocked Count : {st.blocked_attempts_count}",
     ]
     if st.profit_lock_floor is not None:
-        lines.append(f"  Profit Floor  : ₹{st.profit_lock_floor:,.2f}")
+        lines.append(f"  Profit Floor  : {cur}{st.profit_lock_floor:,.2f}")
     return "\n".join(lines)
 
 
@@ -151,7 +170,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     elif args.dry_run:
         cfg.broker.dry_run = True
 
-    alerts = AlertDispatcher(cfg.telegram, dry_run=cfg.broker.dry_run)
+    alerts = AlertDispatcher(
+        cfg.telegram,
+        dry_run=cfg.broker.dry_run,
+        currency_symbol=cfg.risk.currency_symbol,
+    )
     broker = create_broker(cfg.broker, dry_run_logger=alerts.send)
     coord = DisciplineCoordinator(cfg, broker=broker, alerts=alerts)
     coord.warmup_from_broker()
@@ -218,7 +241,11 @@ def cmd_kill(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     if args.live:
         cfg.broker.dry_run = False
-    alerts = AlertDispatcher(cfg.telegram, dry_run=cfg.broker.dry_run)
+    alerts = AlertDispatcher(
+        cfg.telegram,
+        dry_run=cfg.broker.dry_run,
+        currency_symbol=cfg.risk.currency_symbol,
+    )
     broker = create_broker(cfg.broker, dry_run_logger=alerts.send)
     coord = DisciplineCoordinator(cfg, broker=broker, alerts=alerts)
     coord.trigger_emergency_kill("CLI_EMERGENCY_KILL")
@@ -229,6 +256,7 @@ def cmd_kill(args: argparse.Namespace) -> int:
 def cmd_report(args: argparse.Namespace) -> int:
     """Prints Discipline Score & psychology adherence summary."""
     cfg = load_config(args.config)
+    cur = cfg.risk.currency_symbol or "₹"
     summary = BehaviorJournal(cfg.storage.logs_dir).summarize(days=args.days)
     print(f"trade-mind {summary['days']}D Behavior Report ({summary['start_date']} .. {summary['end_date']})")
     print(f"  Discipline Score  : {summary['discipline_score_pct']}%")
@@ -236,7 +264,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     print(f"  Blocked Entries   : {summary['blocked_entries']}")
     print(f"  Bounced Violations: {summary['bounced_violations']}")
     print(f"  Kill Switches     : {summary['kill_switches']} (Profit Locks: {summary['profit_locks']})")
-    print(f"  Logged PnL Sum    : ₹{summary['realized_pnl_logged']:,.2f}")
+    print(f"  Logged PnL Sum    : {cur}{summary['realized_pnl_logged']:,.2f}")
     if summary["journal_tags"]:
         print(f"  Journal Tags      : {summary['journal_tags']}")
     return 0
@@ -252,7 +280,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="Run the live discipline guardian daemon")
     p_run.add_argument("--config", default="config.yaml", help="Path to YAML config file")
-    p_run.add_argument("--broker", choices=["kite", "groww", "fyers", "mock"], help="Override broker provider")
+    p_run.add_argument("--broker", choices=["kite", "groww", "fyers", "alpaca", "ccxt", "mock"], help="Override broker provider")
     p_run.add_argument("--dry-run", action="store_true", help="Force dry-run logging mode")
     p_run.add_argument("--live", action="store_true", help="Enable live order cancellation/square-off")
     p_run.add_argument("--once", action="store_true", help="Run a single reconcile pass and exit")

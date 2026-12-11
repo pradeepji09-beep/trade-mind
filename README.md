@@ -1,9 +1,9 @@
 # trade-mind
 
-**Multi-Broker Trading Discipline, Risk Management & Psychology Guard for Indian Equities and Derivatives (`Zerodha Kite`, `Groww`, and `Fyers`).**
+**Multi-Broker Trading Discipline, Risk Management & Psychology Guard for Global & Indian Markets (`Alpaca`, `CCXT Crypto`, `Zerodha Kite`, `Groww`, and `Fyers`).**
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)
-![Brokers](https://img.shields.io/badge/Brokers-Kite%20%7C%20Groww%20%7C%20Fyers-brightgreen)
+![Brokers](https://img.shields.io/badge/Brokers-Alpaca%20%7C%20CCXT%20%7C%20Kite%20%7C%20Groww%20%7C%20Fyers-brightgreen)
 ![Mode](https://img.shields.io/badge/Default-Dry--Run%20Safe-yellow)
 ![License](https://img.shields.io/badge/License-MIT-purple)
 
@@ -20,8 +20,8 @@ Most traders lose money not because they lack a strategy, but because of **behav
 ## Core Safeguards
 
 ### 1. Hard Capital & Loss Enforcement
-- **Daily Loss Kill Switch (`max_loss_per_day_rs`)**: Automatically cancels pending orders, flattens open intraday positions, and locks trading for the rest of the day when Day PnL hits your limit (e.g. `-₹5,000`).
-- **Per-Trade Loss Cap (`max_loss_per_trade_rs`)**: Tracks every manual position (with **sub-second tick SL** on WebSocket-enabled brokers + 2s broker reconciliation) and caps loss at e.g. `-₹2,000`, dynamically tightened if remaining daily budget is smaller.
+- **Daily Loss Kill Switch (`max_loss_per_day` / `max_loss_per_day_rs`)**: Automatically cancels pending orders, flattens open intraday positions, and locks trading for the rest of the day when Day PnL hits your limit (e.g. `-$500` or `-₹5,000`).
+- **Per-Trade Loss Cap (`max_loss_per_trade` / `max_loss_per_trade_rs`)**: Tracks every manual position (with **sub-second tick SL** on WebSocket-enabled brokers + 2s broker reconciliation) and caps loss at e.g. `-$200` / `-₹2,000`, dynamically tightened if remaining daily budget is smaller. Configurable `currency_symbol: "$"` or `"₹"`.
 - **Chronological Open-Leg Reconstruction**: Reconstructs weighted average entry price of your *current* open leg from today's completed fills so prior flat trades on the same symbol never distort your active trade's SL.
 - **Excess Averaging Trimmer**: If you manually add lots on top of an active algo trade, excess quantity is trimmed immediately.
 - **Untouched Overnight Isolation**: Positional `CNC` / `NRML` carryover holdings with zero intraday buy/sell activity are excluded from intraday PnL and never squared off by the kill switch.
@@ -53,13 +53,15 @@ Most traders lose money not because they lack a strategy, but because of **behav
                            │           │
          ┌─────────────────┘           └─────────────────┐
          ▼                                               ▼
-┌─────────────────────┐                        ┌──────────────────────┐
-│    BrokerAdapter    │                        │ Telegram & JSONL Log │
-│ • KiteBrokerAdapter │                        │ • /status /kill      │
-│ • GrowwBrokerAdapter│                        │ • Journal Score      │
-│ • FyersBrokerAdapter│                        └──────────────────────┘
-│ • DryRunWrapper     │
-└─────────────────────┘
+┌──────────────────────────┐                   ┌──────────────────────┐
+│      BrokerAdapter       │                   │ Telegram & JSONL Log │
+│ • AlpacaBrokerAdapter    │                   │ • /status /kill      │
+│ • CcxtBrokerAdapter      │                   │ • Journal Score      │
+│ • KiteBrokerAdapter      │                   └──────────────────────┘
+│ • GrowwBrokerAdapter     │
+│ • FyersBrokerAdapter     │
+│ • DryRunWrapper / Mock   │
+└──────────────────────────┘
 ```
 
 ---
@@ -72,26 +74,35 @@ git clone https://github.com/pradeepji09-beep/trade-mind.git
 cd trade-mind
 pip install -e .
 
-# Install the official SDK(s) for your broker (always prioritized first):
-pip install kiteconnect        # Zerodha Kite
-pip install growwapi           # Groww
-pip install fyers-apiv3        # Fyers (official SDK primary; direct REST fallback if unavailable)
+# Install the official SDK(s) for your broker / exchange:
+pip install alpaca-py          # US Equities & Options (Alpaca Paper / Live)
+pip install ccxt               # Global Crypto (Binance, Bybit, OKX, Coinbase, etc.)
+pip install kiteconnect        # Zerodha Kite (India)
+pip install growwapi           # Groww (India)
+pip install fyers-apiv3        # Fyers (India — official SDK primary; direct REST fallback)
 ```
 
 ### 2. Initialize Configuration
 ```bash
 trade-mind init
 ```
-This creates `config.yaml` and `.env` (both gitignored). Fill in your broker credentials and tune risk/psychology thresholds in `config.yaml` (see [`config.yaml.example`](config.yaml.example)).
+This creates `config.yaml` and `.env` (both gitignored). For US equities or crypto, start from [`config.us.yaml.example`](config.us.yaml.example) (`currency_symbol: "$"`) or [`config.yaml.example`](config.yaml.example) (`currency_symbol: "₹"`).
 
 ### 3. Run Safely in Dry-Run Mode First
 By default, `broker.dry_run: true` logs exact cancel/exit actions without touching live orders:
 ```bash
-trade-mind run --config config.yaml --broker kite
+trade-mind run --config config.yaml --broker alpaca
 ```
 Switch to live enforcement only after verifying logs and rules in your own environment:
 ```bash
-trade-mind run --config config.yaml --broker kite --live
+trade-mind run --config config.yaml --broker alpaca --live
+```
+
+### Self-Hosted Docker Setup
+```bash
+cp config.us.yaml.example config.yaml   # or config.yaml.example
+cp .env.example .env                    # fill API keys & optional Telegram token
+docker compose up -d --build
 ```
 
 ---

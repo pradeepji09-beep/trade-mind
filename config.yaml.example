@@ -1,9 +1,9 @@
 # trade-mind configuration (copy to config.yaml; keep secrets in .env or gitignored config.yaml)
 broker:
-  provider: kite          # kite | groww | fyers | mock
+  provider: kite          # kite | groww | fyers | alpaca | ccxt | mock
   dry_run: true           # SAFE DEFAULT: logs cancel/close actions without placing live orders
   poll_interval_sec: 2.0
-  enable_tick_sl: true    # Sub-second WebSocket SL checks for KiteTicker feeds
+  enable_tick_sl: true    # Sub-second WebSocket SL checks (KiteTicker / FyersDataSocket)
   algo_order_tag: TM_ALGO # Prefix used to distinguish algo orders from manual orders
   kite:
     api_key: ${KITE_API_KEY}
@@ -14,8 +14,21 @@ broker:
   fyers:
     client_id: ${FYERS_CLIENT_ID}
     access_token: ${FYERS_ACCESS_TOKEN}
+  alpaca:
+    api_key: ${ALPACA_API_KEY}
+    secret_key: ${ALPACA_SECRET_KEY}
+    paper: true
+  ccxt:
+    exchange_id: bybit    # binance | bybit | okx | coinbase | ...
+    api_key: ${CCXT_API_KEY}
+    secret: ${CCXT_SECRET}
+    password: ${CCXT_PASSWORD}
+    sandbox: true
+    default_type: swap    # swap | future | spot
+    quote_currency: USDT
 
 risk:
+  currency_symbol: "₹"               # Set "$" for USD/USDT or "₹" for INR (aliases max_* without _rs also supported)
   max_capital_per_trade_rs: 20000    # Max deployment per single trade
   max_loss_per_trade_rs: 2000        # Automatic SL cap on every manual/algo position
   max_loss_per_day_rs: 5000          # Hard daily kill-switch threshold

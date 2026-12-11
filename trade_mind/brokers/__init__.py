@@ -1,4 +1,4 @@
-"""Broker factory supporting Zerodha Kite, Groww, Fyers, and Mock adapters."""
+"""Broker factory supporting Kite, Groww, Fyers, Alpaca, CCXT, and Mock adapters."""
 
 from __future__ import annotations
 
@@ -36,6 +36,26 @@ def create_broker(
         adapter = FyersBrokerAdapter(
             client_id=str(cfg.fyers.get("client_id", "")),
             access_token=str(cfg.fyers.get("access_token", "")),
+        )
+    elif provider == "alpaca":
+        from trade_mind.brokers.alpaca_adapter import AlpacaBrokerAdapter
+
+        adapter = AlpacaBrokerAdapter(
+            api_key=str(cfg.alpaca.get("api_key", "")),
+            secret_key=str(cfg.alpaca.get("secret_key", "")),
+            paper=bool(cfg.alpaca.get("paper", True)),
+        )
+    elif provider == "ccxt":
+        from trade_mind.brokers.ccxt_adapter import CcxtBrokerAdapter
+
+        adapter = CcxtBrokerAdapter(
+            exchange_id=str(cfg.ccxt.get("exchange_id", "bybit")),
+            api_key=str(cfg.ccxt.get("api_key", "")),
+            secret=str(cfg.ccxt.get("secret", "")),
+            password=str(cfg.ccxt.get("password", "")),
+            sandbox=bool(cfg.ccxt.get("sandbox", True)),
+            default_type=str(cfg.ccxt.get("default_type", "swap")),
+            quote_currency=str(cfg.ccxt.get("quote_currency", "USDT")),
         )
     else:
         raise ValueError(f"Unsupported broker provider: {cfg.provider!r}")
