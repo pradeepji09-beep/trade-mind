@@ -1,10 +1,14 @@
-"""Unit tests verifying Kite, Groww, Fyers, Alpaca, and CCXT broker adapter normalization cleanly with mocks."""
+"""Unit tests verifying Kite, Groww, Fyers, Dhan, Alpaca, and CCXT broker adapter normalization cleanly with mocks."""
 
+from trade_mind.brokers import create_broker
 from trade_mind.brokers.alpaca_adapter import AlpacaBrokerAdapter
 from trade_mind.brokers.ccxt_adapter import CcxtBrokerAdapter
+from trade_mind.brokers.dhan_adapter import DhanBrokerAdapter
 from trade_mind.brokers.fyers_adapter import FyersBrokerAdapter
 from trade_mind.brokers.groww_adapter import GrowwBrokerAdapter
 from trade_mind.brokers.kite_adapter import KiteBrokerAdapter
+from trade_mind.cli import build_parser
+from trade_mind.config import BrokerConfig
 
 
 class _FakeKiteClient:
@@ -359,3 +363,167 @@ def test_ccxt_adapter_fractional_crypto_normalization():
     assert adapter.close_position(positions[0], 0.25, "SELL", 96000.0) == "CCXT-EXIT-1"
     assert fake.created_orders == [("BTC/USDT:USDT", "sell", 0.25, {"reduceOnly": True})]
     assert adapter.get_available_cash() == 4200.0
+
+
+class _FakeDhanClient:
+    def __init__(self):
+        self.cancelled = []
+        self.placed = []
+
+    def get_positions(self):
+        return {
+            "status": "success",
+            "remarks": "",
+            "data": [
+                {
+                    "dhanClientId": "1000000132",
+                    "tradingSymbol": "NIFTY 17 DEC 25900 CE",
+                    "securityId": "51234",
+                    "positionType": "SHORT",
+                    "exchangeSegment": "NSE_FNO",
+                    "productType": "MARGIN",
+                    "buyAvg": 0.0,
+                    "buyQty": 0,
+                    "costPrice": 115.0,
+                    "sellAvg": 115.0,
+                    "sellQty": 65,
+                    "netQty": -65,
+                    "realizedProfit": 0.0,
+                    "unrealizedProfit": -325.0,
+                    "carryForwardBuyQty": 0,
+                    "carryForwardSellQty": 0,
+                    "dayBuyQty": 0,
+                    "daySellQty": 65,
+                },
+                {
+                    "dhanClientId": "1000000132",
+                    "tradingSymbol": "RELIANCE",
+                    "securityId": "2885",
+                    "positionType": "LONG",
+                    "exchangeSegment": "NSE_EQ",
+                    "productType": "CNC",
+                    "costPrice": 1250.0,
+                    "netQty": 10,
+                    "realizedProfit": 0.0,
+                    "unrealizedProfit": 50.0,
+                    "carryForwardBuyQty": 10,
+                    "carryForwardSellQty": 0,
+                    "dayBuyQty": 0,
+                    "daySellQty": 0,
+                },
+            ],
+        }
+
+    def ticker_data(self, securities):
+        return {
+            "status": "success",
+            "data": {
+                "data": {
+                    "NSE_FNO": {"51234": {"last_price": 120.0}},
+                }
+            },
+        }
+
+    def get_order_list(self):
+        return {
+            "status": "success",
+            "data": [
+                {
+                    "orderId": "DH1",
+                    "correlationId": "TM_ALGO_1",
+                    "transactionType": "SELL",
+                    "exchangeSegment": "NSE_FNO",
+                    "tradingSymbol": "NIFTY 17 DEC 25900 CE",
+                    "securityId": "51234",
+                    "quantity": 65,
+                    "remainingQuantity": 65,
+                    "filledQty": 0,
+                    "price": 122.0,
+                    "avgTradedPrice": 0.0,
+                    "orderStatus": "PENDING",
+                    "createTime": "2026-12-11 10:15:30",
+                    "exchangeTime": "0001-01-01 00:00:00",
+                }
+            ],
+        }
+
+    def cancel_order(self, order_id):
+        self.cancelled.append(order_id)
+        return {"status": "success", "data": {"orderId": order_id, "orderStatus": "CANCELLED"}}
+
+    def place_order(self, **kwargs):
+        self.placed.append(kwargs)
+        return {"status": "success", "data": {"orderId": "DH_EXIT_1", "orderStatus": "TRANSIT"}}
+
+    def get_fund_limits(self):
+        return {"status": "success", "data": {"availabelBalance": 84500.25}}
+
+
+def test_dhan_adapter_normalization():
+    fake = _FakeDhanClient()
+    adapter = DhanBrokerAdapter("1000000132", "tok", client=fake)
+    positions = adapter.get_positions()
+    assert len(positions) == 2
+    fno_pos, eq_pos = positions[0], positions[1]
+    assert fno_pos.symbol == "NIFTY 17 DEC 25900 CE"
+    assert fno_pos.exchange == "NSE_FNO"
+    assert fno_pos.segment == "FNO"
+    assert fno_pos.quantity == -65
+    assert fno_pos.last_price == 120.0
+    assert fno_pos.instrument_token == "51234"
+    assert eq_pos.overnight_quantity == 10
+    assert eq_pos.day_buy_quantity == 0 and eq_pos.day_sell_quantity == 0
+    assert eq_pos.last_price == 1255.0
+
+    orders = adapter.get_orders()
+    assert len(orders) == 1
+    assert orders[0].order_id == "DH1"
+    assert orders[0].status == "OPEN"
+    assert orders[0].tag == "TM_ALGO_1"
+    assert orders[0].timestamp is not None and orders[0].timestamp.year == 2026
+
+    adapter.cancel_order(orders[0])
+    assert fake.cancelled == ["DH1"]
+
+    exit_id = adapter.close_position(fno_pos, 65, "BUY", 120.0)
+    assert exit_id == "DH_EXIT_1"
+    assert fake.placed == [
+        {
+            "security_id": "51234",
+            "exchange_segment": "NSE_FNO",
+            "transaction_type": "BUY",
+            "quantity": 65,
+            "order_type": "MARKET",
+            "product_type": "MARGIN",
+            "price": 0.0,
+        }
+    ]
+    assert adapter.get_available_cash() == 84500.25
+
+
+def test_dhan_factory_routing_with_official_sdk():
+    broker = create_broker(
+        BrokerConfig(
+            provider="dhan",
+            dry_run=False,
+            dhan={"client_id": "1000000132", "access_token": "jwt_tok"},
+        )
+    )
+    assert isinstance(broker, DhanBrokerAdapter)
+    assert broker.context.get_client_id() == "1000000132"
+    assert broker.context.get_access_token() == "jwt_tok"
+    ns = build_parser().parse_args(["run", "--broker", "dhan", "--once"])
+    assert ns.broker == "dhan" and ns.once is True
+
+
+def test_dhan_api_failure_raises():
+    class _FailingDhan(_FakeDhanClient):
+        def get_positions(self):
+            return {"status": "failure", "remarks": {"error_code": "DH-901", "error_message": "Invalid token"}, "data": ""}
+
+    adapter = DhanBrokerAdapter("1000000132", "bad", client=_FailingDhan())
+    try:
+        adapter.get_positions()
+        assert False, "Expected RuntimeError on Dhan API failure"
+    except RuntimeError as exc:
+        assert "DH-901" in str(exc)

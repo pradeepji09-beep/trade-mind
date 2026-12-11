@@ -18,7 +18,7 @@ from trade_mind.journal import BehaviorJournal
 
 DEFAULT_CONFIG_TEMPLATE = """# trade-mind configuration (save as config.yaml; keep secrets in .env or gitignored config.yaml)
 broker:
-  provider: kite          # kite | groww | fyers | alpaca | ccxt | mock
+  provider: kite          # kite | groww | fyers | dhan | alpaca | ccxt | mock
   dry_run: true           # SAFE DEFAULT: logs cancel/close actions without placing live orders
   poll_interval_sec: 2.0
   enable_tick_sl: true
@@ -32,6 +32,9 @@ broker:
   fyers:
     client_id: ${FYERS_CLIENT_ID}
     access_token: ${FYERS_ACCESS_TOKEN}
+  dhan:
+    client_id: ${DHAN_CLIENT_ID}
+    access_token: ${DHAN_ACCESS_TOKEN}
   alpaca:
     api_key: ${ALPACA_API_KEY}
     secret_key: ${ALPACA_SECRET_KEY}
@@ -95,6 +98,9 @@ GROWW_AUTH_TOKEN=your_groww_auth_token
 
 FYERS_CLIENT_ID=your_fyers_client_id
 FYERS_ACCESS_TOKEN=your_fyers_access_token
+
+DHAN_CLIENT_ID=your_dhan_client_id
+DHAN_ACCESS_TOKEN=your_dhan_access_token
 
 ALPACA_API_KEY=your_alpaca_api_key
 ALPACA_SECRET_KEY=your_alpaca_secret_key
@@ -280,7 +286,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="Run the live discipline guardian daemon")
     p_run.add_argument("--config", default="config.yaml", help="Path to YAML config file")
-    p_run.add_argument("--broker", choices=["kite", "groww", "fyers", "alpaca", "ccxt", "mock"], help="Override broker provider")
+    p_run.add_argument("--broker", choices=["kite", "groww", "fyers", "dhan", "alpaca", "ccxt", "mock"], help="Override broker provider")
     p_run.add_argument("--dry-run", action="store_true", help="Force dry-run logging mode")
     p_run.add_argument("--live", action="store_true", help="Enable live order cancellation/square-off")
     p_run.add_argument("--once", action="store_true", help="Run a single reconcile pass and exit")

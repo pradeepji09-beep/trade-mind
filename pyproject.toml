@@ -18,10 +18,11 @@ dependencies = [
 kite = ["kiteconnect>=5.0"]
 groww = ["growwapi>=1.5"]
 fyers = ["fyers-apiv3>=3.1"]
+dhan = ["dhanhq>=2.0"]
 alpaca = ["alpaca-py>=0.30"]
 ccxt = ["ccxt>=4.4"]
 dev = ["pytest>=8.0"]
-all = ["kiteconnect>=5.0", "growwapi>=1.5", "fyers-apiv3>=3.1", "alpaca-py>=0.30", "ccxt>=4.4"]
+all = ["kiteconnect>=5.0", "growwapi>=1.5", "fyers-apiv3>=3.1", "dhanhq>=2.0", "alpaca-py>=0.30", "ccxt>=4.4"]
 
 [project.scripts]
 trade-mind = "trade_mind.cli:main"

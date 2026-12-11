@@ -1,9 +1,9 @@
 # trade-mind
 
-**Multi-Broker Trading Discipline, Risk Management & Psychology Guard for Global & Indian Markets (`Alpaca`, `CCXT Crypto`, `Zerodha Kite`, `Groww`, and `Fyers`).**
+**Multi-Broker Trading Discipline, Risk Management & Psychology Guard for Global & Indian Markets (`Alpaca`, `CCXT Crypto`, `Zerodha Kite`, `Groww`, `Fyers`, and `Dhan`).**
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)
-![Brokers](https://img.shields.io/badge/Brokers-Alpaca%20%7C%20CCXT%20%7C%20Kite%20%7C%20Groww%20%7C%20Fyers-brightgreen)
+![Brokers](https://img.shields.io/badge/Brokers-Alpaca%20%7C%20CCXT%20%7C%20Kite%20%7C%20Groww%20%7C%20Fyers%20%7C%20Dhan-brightgreen)
 ![Mode](https://img.shields.io/badge/Default-Dry--Run%20Safe-yellow)
 ![License](https://img.shields.io/badge/License-MIT-purple)
 
@@ -60,6 +60,7 @@ Most traders lose money not because they lack a strategy, but because of **behav
 │ • KiteBrokerAdapter      │                   └──────────────────────┘
 │ • GrowwBrokerAdapter     │
 │ • FyersBrokerAdapter     │
+│ • DhanBrokerAdapter      │
 │ • DryRunWrapper / Mock   │
 └──────────────────────────┘
 ```
@@ -80,6 +81,7 @@ pip install ccxt               # Global Crypto (Binance, Bybit, OKX, Coinbase, e
 pip install kiteconnect        # Zerodha Kite (India)
 pip install growwapi           # Groww (India)
 pip install fyers-apiv3        # Fyers (India — official SDK primary; direct REST fallback)
+pip install dhanhq             # DhanHQ v2 (India)
 ```
 
 ### 2. Initialize Configuration

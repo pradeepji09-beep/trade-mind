@@ -1,4 +1,4 @@
-"""Broker factory supporting Kite, Groww, Fyers, Alpaca, CCXT, and Mock adapters."""
+"""Broker factory supporting Kite, Groww, Fyers, Dhan, Alpaca, CCXT, and Mock adapters."""
 
 from __future__ import annotations
 
@@ -36,6 +36,13 @@ def create_broker(
         adapter = FyersBrokerAdapter(
             client_id=str(cfg.fyers.get("client_id", "")),
             access_token=str(cfg.fyers.get("access_token", "")),
+        )
+    elif provider == "dhan":
+        from trade_mind.brokers.dhan_adapter import DhanBrokerAdapter
+
+        adapter = DhanBrokerAdapter(
+            client_id=str(cfg.dhan.get("client_id", "")),
+            access_token=str(cfg.dhan.get("access_token", "")),
         )
     elif provider == "alpaca":
         from trade_mind.brokers.alpaca_adapter import AlpacaBrokerAdapter

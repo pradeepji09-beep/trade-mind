@@ -10,7 +10,7 @@ from trade_mind.models import NormalizedOrder, NormalizedPosition
 
 
 class BrokerAdapter(ABC):
-    """Abstract interface normalized across Kite, Groww, Fyers, Alpaca, CCXT, and Mock brokers."""
+    """Abstract interface normalized across Kite, Groww, Fyers, Dhan, Alpaca, CCXT, and Mock brokers."""
 
     @abstractmethod
     def get_positions(self) -> list[NormalizedPosition]:

@@ -50,7 +50,7 @@ def _load_dotenv_if_present(config_path: str | None = None) -> None:
 class BrokerConfig:
     """Broker provider selection, execution safety flags, and credentials."""
 
-    provider: str = "mock"  # kite | groww | fyers | alpaca | ccxt | mock
+    provider: str = "mock"  # kite | groww | fyers | dhan | alpaca | ccxt | mock
     dry_run: bool = True
     poll_interval_sec: float = 2.0
     enable_tick_sl: bool = True
@@ -58,6 +58,7 @@ class BrokerConfig:
     kite: dict[str, Any] = field(default_factory=dict)
     groww: dict[str, Any] = field(default_factory=dict)
     fyers: dict[str, Any] = field(default_factory=dict)
+    dhan: dict[str, Any] = field(default_factory=dict)
     alpaca: dict[str, Any] = field(default_factory=dict)
     ccxt: dict[str, Any] = field(default_factory=dict)
 

@@ -3,7 +3,7 @@ services:
     build:
       context: .
       args:
-        # Examples: "alpaca", "ccxt", "kite", "groww", "fyers", or "all"
+        # Examples: "alpaca", "ccxt", "kite", "groww", "fyers", "dhan", or "all"
         BROKER_EXTRA: "all"
     container_name: trade-mind-guard
     restart: unless-stopped
